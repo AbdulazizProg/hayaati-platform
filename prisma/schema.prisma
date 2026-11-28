@@ -1,0 +1,338 @@
+// Prisma schema for Personal Management Platform
+// Database: SQLite
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// User profile (single-user application with PIN auth)
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?  /// WhatsApp number with country code, e.g. 201234567890
+  pinHash      String   /// Hashed PIN for authentication
+  /// Vault extra PIN (for the secure vault page) - optional
+  vaultPinHash String?
+  currency     String   @default("EGP") /// Currency code
+  monthlyBudget Float   @default(0) /// Optional monthly budget cap
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  incomes         Income[]
+  expenses        Expense[]
+  notifications   Notification[]
+  quranRecords    QuranRecord[]
+  quranSchedule   QuranSchedule[]
+  exercises       ExerciseSession[]
+  exercisePlan    ExercisePlanItem[]
+  whatsappLogs    WhatsappLog[]
+  settings        Setting[]
+  incomeCategories  IncomeCategory[]
+  expenseCategories ExpenseCategory[]
+  vaultEntries    VaultEntry[]
+}
+
+/// Income sources - Salary or Freelance/Private work
+model Income {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String   /// "salary" | "freelance"
+  title         String   /// Description, e.g. "راتب شهر نوفمبر" or "تصميم موقع لشركة X"
+  clientName    String?  /// For freelance: client name
+  clientPhone   String?  /// For freelance: client WhatsApp/phone number
+  /// Open text describing the service performed (for freelance)
+  serviceDescription String?
+  amount        Float    /// Amount in user's currency
+  /// Link to a user-defined category (custom), falls back to a built-in key if null
+  categoryId    String?
+  category      String   @default("general") /// Built-in fallback category
+  /// For freelance: status of delivery and payment
+  deliveryStatus String  @default("not_delivered") /// "delivered" | "not_delivered" | "in_progress"
+  deliveryDate   DateTime? /// Expected delivery date
+  paymentStatus  String  @default("unpaid") /// "paid" | "unpaid" | "partial"
+  paidAmount     Float   @default(0) /// Amount paid so far (for partial)
+  paidDate       DateTime?
+  /// Recurrence for salary: monthly
+  isRecurring    Boolean @default(false)
+  recurrenceRule String? /// "monthly" | "yearly"
+  notes          String?
+  dueDate        DateTime? /// When payment is expected
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId, type])
+  @@index([userId, paymentStatus])
+}
+
+/// Expense records
+model Expense {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String   /// e.g. "إيجار الشقة", "ضريبة الإصلاح الزراعي"
+  /// Optional link to user-defined category; falls back to built-in `category`
+  categoryId     String?
+  category       String   /// "rent" | "tax" | "bill" | "subscription" | "food" | "transport" | "health" | "other"
+  amount         Float
+  /// Recurrence
+  isRecurring    Boolean  @default(false)
+  recurrenceRule String?  /// "monthly" | "quarterly" | "yearly"
+  /// Due date and payment status
+  dueDate        DateTime /// When the payment is due
+  paidDate       DateTime? /// When actually paid
+  status         String   @default("pending") /// "pending" | "paid" | "overdue" | "cancelled"
+  /// Notification settings (days before due date)
+  notifyDaysBefore Int    @default(7) /// Send reminder N days before due date
+  notifyWhatsapp  Boolean @default(true)
+  notifyInApp     Boolean @default(true)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([userId, category])
+}
+
+/// User-defined income categories (custom, managed from a side panel)
+model IncomeCategory {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String  /// Display name
+  color     String  @default("#0d9488") /// Hex color
+  icon      String  @default("💼") /// Emoji
+  /// Built-in key this category overrides (optional). If null, it's a custom category.
+  builtinKey String?
+  order     Int     @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+/// User-defined expense categories (custom, managed from a side panel)
+model ExpenseCategory {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String  /// Display name
+  color     String  @default("#dc2626")
+  icon      String  @default("📦")
+  builtinKey String?
+  order     Int     @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+/// Notifications / Reminders center
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   /// "expense_due" | "income_pending" | "quran_review" | "exercise" | "budget_alert" | "general"
+  title       String
+  message     String
+  relatedId   String?  /// ID of related entity (expense, income, etc.)
+  relatedType String?  /// "expense" | "income" | "quran" | "exercise"
+  /// Scheduling
+  scheduledFor DateTime /// When to trigger
+  sentAt       DateTime? /// When actually sent
+  status       String   @default("pending") /// "pending" | "sent" | "read" | "dismissed"
+  channel      String   @default("in_app") /// "in_app" | "whatsapp" | "both"
+  createdAt    DateTime @default(now())
+
+  @@index([userId, status])
+  @@index([userId, scheduledFor])
+}
+
+/// WhatsApp message log (for tracking sent messages)
+model WhatsappLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toPhone    String   /// Recipient phone
+  message    String   /// Message body
+  status     String   @default("queued") /// "queued" | "sent" | "delivered" | "failed" | "simulated"
+  relatedType String?
+  relatedId   String?
+  sentAt     DateTime?
+  error      String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Quran memorization / reading tracking
+/// Each record tracks progress for a specific surah
+model QuranRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  surahNumber   Int      /// 1-114
+  surahName     String   /// Arabic name
+  juz           Int      /// Juz number 1-30
+  /// Memorization status for this surah
+  memStatus     String   @default("not_started") /// "not_started" | "in_progress" | "memorized" | "reviewed"
+  /// Pages memorized (for long surahs)
+  pagesMemorized Int     @default(0)
+  totalPages     Int     /// Total pages for this surah
+  /// Reading status
+  readStatus    String   @default("not_read") /// "not_read" | "reading" | "read"
+  /// Last review date
+  lastReviewDate DateTime?
+  reviewCount   Int      @default(0)
+  /// Notes
+  notes         String?
+  order         Int      /// Display order (custom)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, surahNumber])
+  @@index([userId, memStatus])
+  @@index([userId, juz])
+}
+
+/// Exercise sessions tracking
+model ExerciseSession {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   /// "running" | "pushup" | "situp" | "squat" | "plank" | "weight" | "yoga" | "other"
+  title       String
+  /// Quantitative measures
+  durationMin Int?     /// Duration in minutes
+  reps        Int?     /// Number of repetitions
+  sets        Int?     /// Number of sets
+  distanceKm  Float?   /// Distance in km (for running)
+  weightKg    Float?   /// Weight lifted (for weight training)
+  caloriesBurned Int?
+  /// Notes
+  notes       String?
+  /// Video reference (YouTube URL) - user can paste their own
+  videoUrl    String?
+  videoTitle  String?
+  /// Date
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, type])
+  @@index([userId, date])
+}
+
+/// Weekly exercise plan - 3 days per week
+/// Each item represents a single exercise assigned to a specific day
+model ExercisePlanItem {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Day of week: 0=Saturday, 1=Sunday, 2=Monday, 3=Tuesday, 4=Wednesday, 5=Thursday, 6=Friday
+  dayOfWeek   Int
+  /// Slot order within the day (for ordering multiple exercises)
+  order       Int      @default(0)
+  /// Exercise info
+  type        String   /// "running" | "pushup" | "situp" | "squat" | "plank" | "other"
+  title       String
+  /// Target reps/sets/duration
+  targetReps Int?
+  targetSets Int?
+  targetDurationMin Int?
+  targetDistanceKm Float?
+  /// Notes / instructions
+  notes       String?
+  /// User-provided YouTube video URL for this exercise
+  videoUrl    String?
+  videoTitle  String?
+  /// Location: "home" | "street"
+  location    String   @default("home")
+  /// Equipment needed (free text, default: none)
+  equipment   String   @default("بدون أدوات")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, dayOfWeek])
+}
+
+/// Generic settings key-value store
+model Setting {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String   /// e.g. "whatsapp_enabled", "whatsapp_api_key", "default_reminder_days"
+  value     String   /// JSON-encoded value
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+}
+
+/// Secure vault entries - sensitive accounts/passwords/IBANs
+/// Protected by an additional PIN (vaultPinHash on User)
+model VaultEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Type: "website" | "app" | "bank" | "email" | "other"
+  type        String
+  /// Display name (e.g., "Facebook", "Bank Misr", "Gmail")
+  name        String
+  /// Encrypted content stored as JSON (server-side simple encoding)
+  /// For website/app/email: { username, password, url, notes }
+  /// For bank: { bankName, iban, accountNumber, accountType, notes }
+  /// For email: { provider, email, password, notes }
+  data        String
+  /// Optional favorite flag
+  isFavorite  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, type])
+}
+
+/// Quran weekly memorization schedule
+/// A user-defined schedule distributed across days of the week
+model QuranSchedule {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Week number (1-based) since schedule start
+  weekNumber  Int
+  /// Day of week: 0=Saturday ... 6=Friday
+  dayOfWeek   Int
+  /// Day type: "memorize" | "review"
+  dayType     String   @default("memorize")
+  /// Range to memorize/review (free text, e.g., "يوسف 1-20" or "وجه 1-2")
+  range       String
+  /// Surah number (if applicable)
+  surahNumber Int?
+  surahName   String?
+  /// Starting ayah / page / juz (free text)
+  startRef    String?
+  endRef      String?
+  /// Status: "pending" | "done" | "missed"
+  status      String   @default("pending")
+  completedAt DateTime?
+  /// Reward points earned when completed
+  rewardPoints Int    @default(0)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, weekNumber])
+  @@index([userId, dayOfWeek])
+  @@index([userId, status])
+}
+
+/// Quran schedule metadata (single row per user)
+/// Stored in Setting as JSON: startSurah, endSurah, days, rateType, rateValue, startDate
+
