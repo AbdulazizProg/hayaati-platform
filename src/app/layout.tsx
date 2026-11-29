@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   keywords: ["إدارة مالية", "تنبيهات", "قرآن كريم", "تمارين رياضية", "تقارير"],
   authors: [{ name: "Z.ai" }],
   icons: {
-    icon: "/Myico.ico",
+    icon: "/logo.svg",
   },
 };
 

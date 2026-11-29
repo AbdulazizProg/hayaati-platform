@@ -1,9 +1,20 @@
 import type { NextConfig } from "next";
 
 // For GitHub Pages static export
-// Replace 'hayaati-platform' with your actual GitHub repo name
+// The repo name is auto-detected from GITHUB_REPOSITORY env var (format: "user/repo")
+// or fallback to GITHUB_REPOSITORY_NAME, or default "hayaati-platform"
+function getRepoName(): string {
+  // GitHub Actions sets GITHUB_REPOSITORY = "username/repo-name"
+  if (process.env.GITHUB_REPOSITORY) {
+    const parts = process.env.GITHUB_REPOSITORY.split("/");
+    if (parts.length >= 2) return parts[1];
+  }
+  if (process.env.GITHUB_REPOSITORY_NAME) return process.env.GITHUB_REPOSITORY_NAME;
+  return "hayaati-platform";
+}
+
 const isProd = process.env.NODE_ENV === "production";
-const repoName = process.env.GITHUB_REPOSITORY_NAME || "hayaati-platform";
+const repoName = getRepoName();
 
 const nextConfig: NextConfig = {
   output: "export",
