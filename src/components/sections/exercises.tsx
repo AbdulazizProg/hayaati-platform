@@ -248,12 +248,24 @@ function WeeklyPlanTab() {
   // Group items by day
   const byDay: Record<number, PlanItem[]> = {};
   for (const item of items) {
-    if (!byDay[item.dayOfWeek]) byDay[item.dayOfWeek] = [];
-    byDay[item.dayOfWeek].push(item);
+    if (!item) continue;
+    // Handle both "dayOfWeek" (new) and "day" (old/legacy) field names
+    const rawDay = item.dayOfWeek ?? item.day;
+    const dayNum = typeof rawDay === "string" ? parseInt(rawDay) : rawDay;
+    if (typeof dayNum !== "number" || isNaN(dayNum)) continue;
+    if (!byDay[dayNum]) byDay[dayNum] = [];
+    byDay[dayNum].push(item);
   }
-  // Sort within day by order
+  // Sort within day by order (safely)
   for (const k of Object.keys(byDay)) {
-    byDay[Number(k)].sort((a, b) => a.order - b.order);
+    const dayItems = byDay[Number(k)];
+    if (Array.isArray(dayItems)) {
+      dayItems.sort((a, b) => {
+        const aOrder = typeof a.order === "number" ? a.order : parseInt(a.order) || 0;
+        const bOrder = typeof b.order === "number" ? b.order : parseInt(b.order) || 0;
+        return aOrder - bOrder;
+      });
+    }
   }
   const activeDays = Object.keys(byDay).map(Number).sort((a, b) => a - b);
 
