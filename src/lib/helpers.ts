@@ -80,9 +80,29 @@ export function openWhatsappWithMessage(phone: string, message: string): boolean
   return true;
 }
 
-export function formatDate(date: Date | string | null | undefined): string {
+export function formatDate(date: Date | string | object | null | undefined): string {
   if (!date) return "—";
-  const d = typeof date === "string" ? new Date(date) : date;
+  let d: Date;
+  if (date instanceof Date) {
+    d = date;
+  } else if (typeof date === "string") {
+    d = new Date(date);
+  } else if (typeof date === "number") {
+    d = new Date(date);
+  } else if (typeof date === "object" && date !== null) {
+    // Firestore Timestamp object: { seconds, nanoseconds } or { toDate() }
+    const anyDate = date as any;
+    if (typeof anyDate.toDate === "function") {
+      d = anyDate.toDate();
+    } else if ("seconds" in anyDate) {
+      d = new Date(anyDate.seconds * 1000);
+    } else {
+      d = new Date(anyDate as any);
+    }
+  } else {
+    return "—";
+  }
+  if (isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("ar-EG", {
     year: "numeric",
     month: "long",
@@ -90,9 +110,28 @@ export function formatDate(date: Date | string | null | undefined): string {
   }).format(d);
 }
 
-export function formatDateShort(date: Date | string | null | undefined): string {
+export function formatDateShort(date: Date | string | object | null | undefined): string {
   if (!date) return "—";
-  const d = typeof date === "string" ? new Date(date) : date;
+  let d: Date;
+  if (date instanceof Date) {
+    d = date;
+  } else if (typeof date === "string") {
+    d = new Date(date);
+  } else if (typeof date === "number") {
+    d = new Date(date);
+  } else if (typeof date === "object" && date !== null) {
+    const anyDate = date as any;
+    if (typeof anyDate.toDate === "function") {
+      d = anyDate.toDate();
+    } else if ("seconds" in anyDate) {
+      d = new Date(anyDate.seconds * 1000);
+    } else {
+      d = new Date(anyDate as any);
+    }
+  } else {
+    return "—";
+  }
+  if (isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("ar-EG", {
     year: "numeric",
     month: "2-digit",
@@ -100,8 +139,28 @@ export function formatDateShort(date: Date | string | null | undefined): string 
   }).format(d);
 }
 
-export function daysUntil(date: Date | string): number {
-  const d = typeof date === "string" ? new Date(date) : date;
+export function daysUntil(date: Date | string | object | null | undefined): number {
+  if (!date) return 0;
+  let d: Date;
+  if (date instanceof Date) {
+    d = date;
+  } else if (typeof date === "string") {
+    d = new Date(date);
+  } else if (typeof date === "number") {
+    d = new Date(date);
+  } else if (typeof date === "object" && date !== null) {
+    const anyDate = date as any;
+    if (typeof anyDate.toDate === "function") {
+      d = anyDate.toDate();
+    } else if ("seconds" in anyDate) {
+      d = new Date(anyDate.seconds * 1000);
+    } else {
+      d = new Date(anyDate as any);
+    }
+  } else {
+    return 0;
+  }
+  if (isNaN(d.getTime())) return 0;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   d.setHours(0, 0, 0, 0);

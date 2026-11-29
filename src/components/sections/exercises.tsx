@@ -65,6 +65,26 @@ function normalizePlanFormData(formData: any) {
   };
 }
 
+// Helper: convert any date value (Firestore Timestamp, ISO string, number) to Date
+function toDate(d: any): Date | null {
+  if (!d) return null;
+  try {
+    if (d instanceof Date) return d;
+    if (typeof d === "number") return new Date(d);
+    if (typeof d === "string") return new Date(d);
+    if (typeof d === "object" && "toDate" in d && typeof d.toDate === "function") return d.toDate();
+    if (typeof d === "object" && "seconds" in d) return new Date(d.seconds * 1000);
+    return new Date(d);
+  } catch { return null; }
+}
+
+// Helper: convert any date to ISO string (for input[type=date] value)
+function toDateInputValue(d: any): string {
+  const date = toDate(d);
+  if (!date) return new Date().toISOString().split("T")[0];
+  return date.toISOString().split("T")[0];
+}
+
 const DAYS = [
   { value: 0, label: "السبت", short: "سبت" },
   { value: 1, label: "الأحد", short: "أحد" },
@@ -739,7 +759,10 @@ function SessionsLogTab() {
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const thisMonth = exercises.filter(e => new Date(e.date) >= startOfMonth);
+  const thisMonth = exercises.filter(e => {
+    const d = toDate(e.date);
+    return d && d >= startOfMonth;
+  });
   const totalMinutes = thisMonth.reduce((s, e) => s + (e.durationMin || 0), 0);
   const totalCalories = thisMonth.reduce((s, e) => s + (e.caloriesBurned || 0), 0);
 
@@ -888,7 +911,7 @@ function SessionDialog({
       setDistanceKm(editing.distanceKm ? String(editing.distanceKm) : "");
       setWeightKg(editing.weightKg ? String(editing.weightKg) : "");
       setCaloriesBurned(editing.caloriesBurned ? String(editing.caloriesBurned) : "");
-      setDate(editing.date ? editing.date.split("T")[0] : new Date().toISOString().split("T")[0]);
+      setDate(editing.date ? toDateInputValue(editing.date) : new Date().toISOString().split("T")[0]);
       setNotes(editing.notes || "");
     } else {
       setType("pushup"); setTitle(""); setDurationMin(""); setReps("");
